@@ -77,7 +77,7 @@
 <body>
 
 <header>
-  <h1>Option Payoff Visualizer <span class="badge">Black-Scholes & Scadenza</span></h1>
+  <h1>Option Payoff Visualizer <span class="badge">Black-Scholes &amp; Scadenza</span></h1>
   <div class="btn-row">
     <button onclick="saveNamedStrategy()">+ Salva Strategia</button>
     <button onclick="exportJSON()">Esporta JSON</button>
@@ -107,15 +107,15 @@
   <div class="grid-params">
     <div class="field">
       <label>Ticker / Sottostante</label>
-      <input type="text" id="ticker" value="ZSH7" oninput="saveState(); render();" />
+      <input type="text" id="ticker" value="NKE" oninput="saveState(); render();" />
     </div>
     <div class="field">
       <label>Prezzo Attuale Sottostante</label>
-      <input type="number" id="spot" step="any" value="1272" oninput="saveState(); render();" />
+      <input type="number" id="spot" step="any" value="33.84" oninput="saveState(); render();" />
     </div>
     <div class="field">
       <label>Moltiplicatore ($ / pt)</label>
-      <input type="number" id="mult" step="any" value="50" oninput="saveState(); render();" />
+      <input type="number" id="mult" step="any" value="100" oninput="saveState(); render();" />
     </div>
     <div class="field">
       <label>Tasso Risk-Free (%)</label>
@@ -123,7 +123,7 @@
     </div>
     <div class="field">
       <label>Range Grafico (± %)</label>
-      <input type="number" id="rangePct" step="1" min="2" max="80" value="12" oninput="saveState(); render();" />
+      <input type="number" id="rangePct" step="1" min="2" max="80" value="25" oninput="saveState(); render();" />
     </div>
   </div>
 </div>
@@ -171,9 +171,9 @@
   <div class="slider-wrap">
     <div class="slider-head">
       <span>Simulazione Giorni Trascorsi (T + <b id="daysElapsedVal">0</b> giorni)</span>
-      <span>Giorni residui alla 1ª scadenza: <b id="daysLeftVal">65</b> gg</span>
+      <span>Giorni residui alla 1ª scadenza: <b id="daysLeftVal">7</b> gg</span>
     </div>
-    <input type="range" id="daysSlider" min="0" max="65" value="0" oninput="render()" />
+    <input type="range" id="daysSlider" min="0" max="7" value="0" oninput="render()" />
   </div>
 
   <div class="iv-grid">
@@ -201,14 +201,16 @@
   const SAVED_STRATS_KEY = 'luca_option_saved_strats_v1';
 
   let state = {
-    ticker: 'ZSH7',
-    spot: 1272,
-    mult: 50,
+    ticker: 'NKE',
+    spot: 33.84,
+    mult: 100,
     rate: 4.2,
-    rangePct: 12,
+    rangePct: 25,
     legs: [
-      { side: 'BUY', type: 'CALL', qty: 2, strike: 1220, premium: 79.25, dte: 65, iv: 20 },
-      { side: 'SELL', type: 'CALL', qty: 1, strike: 1270, premium: 48.60, dte: 65, iv: 20 }
+      { side: 'BUY', type: 'PUT', qty: 2, strike: 30, premium: 0.45, dte: 29, iv: 46.1 },
+      { side: 'BUY', type: 'CALL', qty: 2, strike: 40, premium: 0.25, dte: 29, iv: 46.1 },
+      { side: 'SELL', type: 'CALL', qty: 1, strike: 35, premium: 0.95, dte: 7, iv: 76.6 },
+      { side: 'SELL', type: 'PUT', qty: 1, strike: 32.5, premium: 0.87, dte: 7, iv: 78.3 }
     ]
   };
 
@@ -255,13 +257,14 @@
     document.getElementById('rangePct').value = state.rangePct;
     renderLegsTable();
     renderSavedChips();
+    render();
   }
 
   function saveState() {
     state.ticker = document.getElementById('ticker').value || 'TICKER';
     state.spot = parseFloat(document.getElementById('spot').value) || 100;
     state.mult = parseFloat(document.getElementById('mult').value) || 100;
-    state.rate = parseFloat(document.getElementById('rate').value) || 0;
+    state.rate = parseFloat(String(document.getElementById('rate').value).replace(',', '.')) || 0;
     state.rangePct = parseFloat(document.getElementById('rangePct').value) || 15;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   }
@@ -332,7 +335,7 @@
   }
 
   function addLeg() {
-    const s = state.spot;
+    const s = state.spot || 100;
     state.legs.push({ side: 'BUY', type: 'CALL', qty: 1, strike: Math.round(s), premium: +(s * 0.02).toFixed(2), dte: 30, iv: 22 });
     saveState();
     renderLegsTable();
@@ -353,10 +356,10 @@
     const atm = Math.round(S / step) * step;
     if (name === 'victory') {
       state.legs = [
-        { side: 'SELL', type: 'CALL', qty: 1, strike: atm + step, premium: +(step * 1.1).toFixed(2), dte: 2, iv: 75 },
-        { side: 'SELL', type: 'PUT', qty: 1, strike: atm - step, premium: +(step * 1.0).toFixed(2), dte: 2, iv: 78 },
-        { side: 'BUY', type: 'CALL', qty: 2, strike: atm + 2 * step, premium: +(step * 1.3).toFixed(2), dte: 21, iv: 45 },
-        { side: 'BUY', type: 'PUT', qty: 2, strike: atm - 2 * step, premium: +(step * 1.2).toFixed(2), dte: 21, iv: 47 }
+        { side: 'SELL', type: 'CALL', qty: 1, strike: atm + step, premium: +(step * 0.95).toFixed(2), dte: 7, iv: 76.6 },
+        { side: 'SELL', type: 'PUT', qty: 1, strike: atm - step, premium: +(step * 0.87).toFixed(2), dte: 7, iv: 78.3 },
+        { side: 'BUY', type: 'CALL', qty: 2, strike: atm + 6 * step, premium: +(step * 0.25).toFixed(2), dte: 29, iv: 46.1 },
+        { side: 'BUY', type: 'PUT', qty: 2, strike: atm - 4 * step, premium: +(step * 0.45).toFixed(2), dte: 29, iv: 46.1 }
       ];
     } else if (name === 'zebra') {
       state.legs = [
@@ -413,4 +416,249 @@
       const val = bsPrice(price, leg.strike, remDays / 365, r, sigma, leg.type);
       totalPts += sign * leg.qty * (val - leg.premium);
     }
-    return totalPts * state.m
+    return totalPts * state.mult;
+  }
+
+  function netCost() {
+    let pts = 0;
+    for (const leg of state.legs) {
+      const sign = leg.side === 'BUY' ? -1 : 1;
+      pts += sign * leg.qty * leg.premium;
+    }
+    return pts * state.mult;
+  }
+
+  function fmtMoney(v) {
+    const s = v >= 0 ? '+$' : '-$';
+    return s + Math.abs(v).toFixed(2);
+  }
+
+  function render() {
+    if (!state.legs.length) return;
+    const minDte = Math.min(...state.legs.map(l => l.dte));
+    const daysElapsed = parseInt(document.getElementById('daysSlider').value) || 0;
+    document.getElementById('daysElapsedVal').textContent = daysElapsed;
+    document.getElementById('daysLeftVal').textContent = Math.max(0, minDte - daysElapsed);
+
+    const S = state.spot;
+    const pct = Math.max(2, state.rangePct) / 100;
+    const minP = S * (1 - pct);
+    const maxP = S * (1 + pct);
+    const steps = 120;
+
+    const expPts = [];
+    const curPts = [];
+    let maxProf = -Infinity, minProf = Infinity;
+
+    for (let i = 0; i <= steps; i++) {
+      const p = minP + (maxP - minP) * (i / steps);
+      const yExp = pnlAtPrice(p, minDte, minDte);
+      const yCur = pnlAtPrice(p, daysElapsed, minDte);
+      expPts.push({ x: p, y: yExp });
+      curPts.push({ x: p, y: yCur });
+      maxProf = Math.max(maxProf, yExp, yCur);
+      minProf = Math.min(minProf, yExp, yCur);
+    }
+
+    const cost = netCost();
+    const spotPnl = pnlAtPrice(S, daysElapsed, minDte);
+
+    document.getElementById('metricsBox').innerHTML = `
+      <div class="metric-box">
+        <div class="metric-label">Flusso Iniziale</div>
+        <div class="metric-val ${cost >= 0 ? 'pos' : 'neg'}">${cost >= 0 ? 'Credito ' : 'Debito '}$${Math.abs(cost).toFixed(2)}</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">P&amp;L Teorico @ Spot</div>
+        <div class="metric-val ${spotPnl >= 0 ? 'pos' : 'neg'}">${fmtMoney(spotPnl)}</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Max nel Range</div>
+        <div class="metric-val pos">${fmtMoney(maxProf)}</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Min nel Range</div>
+        <div class="metric-val neg">${fmtMoney(minProf)}</div>
+      </div>
+    `;
+
+    drawChart(expPts, curPts, minP, maxP, minProf, maxProf, S);
+  }
+
+  function drawChart(expPts, curPts, minP, maxP, minY, maxY, spot) {
+    const canvas = document.getElementById('payoffCanvas');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const w = rect.width;
+    const h = rect.height;
+    const padL = 62, padR = 20, padT = 20, padB = 34;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+
+    const spanY = Math.max(50, maxY - minY);
+    const loY = minY - spanY * 0.1;
+    const hiY = maxY + spanY * 0.1;
+
+    const toX = p => padL + ((p - minP) / (maxP - minP)) * pw;
+    const toY = v => padT + (1 - (v - loY) / (hiY - loY)) * ph;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Grid
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    for (let i = 0; i <= 4; i++) {
+      const val = loY + (hiY - loY) * (i / 4);
+      const y = toY(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText('$' + val.toFixed(0), padL - 6, y + 4);
+    }
+    for (let i = 0; i <= 5; i++) {
+      const p = minP + (maxP - minP) * (i / 5);
+      const x = toX(p);
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, h - padB); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(p.toFixed(2), x, h - 10);
+    }
+
+    // Zero line
+    if (loY < 0 && hiY > 0) {
+      const y0 = toY(0);
+      ctx.strokeStyle = '#475569';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Spot line
+    const xs = toX(spot);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(xs, padT); ctx.lineTo(xs, h - padB); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Expiry curve
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    expPts.forEach((pt, idx) => {
+      const x = toX(pt.x), y = toY(pt.y);
+      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // T+N curve
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    curPts.forEach((pt, idx) => {
+      const x = toX(pt.x), y = toY(pt.y);
+      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Hover crosshair
+    if (hoverX !== null && hoverX >= padL && hoverX <= w - padR) {
+      const p = minP + ((hoverX - padL) / pw) * (maxP - minP);
+      const minDte = Math.min(...state.legs.map(l => l.dte));
+      const daysElapsed = parseInt(document.getElementById('daysSlider').value) || 0;
+      const yExp = pnlAtPrice(p, minDte, minDte);
+      const yCur = pnlAtPrice(p, daysElapsed, minDte);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hoverX, padT); ctx.lineTo(hoverX, h - padB); ctx.stroke();
+
+      document.getElementById('hoverInfo').textContent =
+        `Prezzo ${p.toFixed(2)} | T+${daysElapsed}: ${fmtMoney(yCur)} | Scad: ${fmtMoney(yExp)}`;
+    }
+  }
+
+  function getSavedStrats() {
+    try { return JSON.parse(localStorage.getItem(SAVED_STRATS_KEY)) || {}; } catch (e) { return {}; }
+  }
+
+  function renderSavedChips() {
+    const box = document.getElementById('savedContainer');
+    const all = getSavedStrats();
+    box.innerHTML = '';
+    Object.keys(all).forEach(name => {
+      const chip = document.createElement('div');
+      chip.className = 'saved-chip';
+      const s = document.createElement('span');
+      s.textContent = name;
+      s.onclick = () => { state = JSON.parse(JSON.stringify(all[name])); saveState(); loadState(); };
+      const del = document.createElement('b');
+      del.textContent = '×';
+      del.onclick = () => {
+        const cur = getSavedStrats();
+        delete cur[name];
+        localStorage.setItem(SAVED_STRATS_KEY, JSON.stringify(cur));
+        renderSavedChips();
+      };
+      chip.appendChild(s);
+      chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  }
+
+  function saveNamedStrategy() {
+    const name = prompt('Nome della strategia da salvare:', state.ticker + ' Victory');
+    if (!name) return;
+    const all = getSavedStrats();
+    all[name.trim()] = JSON.parse(JSON.stringify(state));
+    localStorage.setItem(SAVED_STRATS_KEY, JSON.stringify(all));
+    renderSavedChips();
+  }
+
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.ticker}_strategy.json`;
+    a.click();
+  }
+
+  function importJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (parsed && Array.isArray(parsed.legs)) {
+          state = parsed;
+          saveState();
+          loadState();
+        }
+      } catch (err) { alert('File JSON non valido'); }
+    };
+    reader.readAsText(file);
+  }
+
+  const canvasEl = document.getElementById('payoffCanvas');
+  canvasEl.addEventListener('mousemove', e => {
+    const r = canvasEl.getBoundingClientRect();
+    hoverX = e.clientX - r.left;
+    render();
+  });
+  canvasEl.addEventListener('mouseleave', () => {
+    hoverX = null;
+    document.getElementById('hoverInfo').textContent = 'Tocca o muovi il cursore sul grafico';
+    render();
+  });
+  window.addEventListener('resize', render);
+
+  loadState();
+</script>
+</body>
+</html>
