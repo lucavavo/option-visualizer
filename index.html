@@ -38,6 +38,8 @@
     button:hover { border-color: var(--accent); color: var(--accent); }
     button.primary { background: var(--accent-dark); border-color: var(--accent); color: #fff; }
     button.primary:hover { background: var(--accent); color: #0f172a; }
+    button.amber { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    button.amber:hover { background: var(--amber); color: #0f172a; }
     button.danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.4); color: #fca5a5; padding: 6px 9px; }
     button.danger:hover { background: var(--red); color: #fff; }
     .legs-table-wrap { overflow-x: auto; }
@@ -56,6 +58,8 @@
     canvas { width: 100%; height: 100%; display: block; border-radius: 8px; background: #0b1120; }
     .slider-wrap { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
     .slider-head { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+    .iv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .iv-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
     input[type="range"] { padding: 0; accent-color: var(--accent); cursor: pointer; }
     .legend { display: flex; gap: 16px; font-size: 0.78rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -86,10 +90,11 @@
   <div class="card-title">
     <span>Preset Rapidi</span>
     <div class="btn-row">
+      <button class="primary" onclick="loadPreset('victory')">Victory Spread</button>
+      <button onclick="loadPreset('iron_condor')">Iron Condor</button>
       <button onclick="loadPreset('zebra')">ZEBRA Bull</button>
       <button onclick="loadPreset('bull_call')">Bull Call Spread</button>
       <button onclick="loadPreset('bull_put')">Bull Put Spread</button>
-      <button onclick="loadPreset('iron_condor')">Iron Condor</button>
       <button onclick="loadPreset('risk_rev')">Bullish Risk Reversal</button>
       <button onclick="loadPreset('calendar')">Calendar / Diagonal</button>
     </div>
@@ -162,6 +167,7 @@
     <span><i class="dot" style="background:#38bdf8;"></i> Stima Teorica T+N (Black-Scholes)</span>
     <span><i class="dot" style="background:#f59e0b;"></i> Prezzo Attuale Sottostante</span>
   </div>
+
   <div class="slider-wrap">
     <div class="slider-head">
       <span>Simulazione Giorni Trascorsi (T + <b id="daysElapsedVal">0</b> giorni)</span>
@@ -169,10 +175,29 @@
     </div>
     <input type="range" id="daysSlider" min="0" max="65" value="0" oninput="render()" />
   </div>
+
+  <div class="iv-grid">
+    <div class="iv-box">
+      <div class="slider-head" style="margin-bottom:6px;">
+        <span>IV Gambe <b>Corte</b> (1ª scadenza): <b id="shortIvVal" style="color:var(--amber);">0%</b></span>
+      </div>
+      <input type="range" id="shortIvSlider" min="-70" max="50" step="1" value="0" oninput="updateIvShifts()" />
+    </div>
+    <div class="iv-box">
+      <div class="slider-head" style="margin-bottom:6px;">
+        <span>IV Gambe <b>Lunghe</b> (2ª+ scadenza): <b id="longIvVal" style="color:var(--accent);">0%</b></span>
+      </div>
+      <input type="range" id="longIvSlider" min="-70" max="50" step="1" value="0" oninput="updateIvShifts()" />
+    </div>
+  </div>
+  <div class="btn-row" style="margin-top:10px;">
+    <button class="amber" onclick="applyIvCrushPreset()">⚡ Simula IV Crush (-40% Corte / -15% Lunghe)</button>
+    <button onclick="resetIvShifts()">Reset IV (0%)</button>
+  </div>
 </div>
 
 <script>
-  const STORAGE_KEY = 'luca_option_visualizer_v1';
+  const STORAGE_KEY = 'luca_option_visualizer_v2';
   const SAVED_STRATS_KEY = 'luca_option_saved_strats_v1';
 
   let state = {
@@ -187,6 +212,8 @@
     ]
   };
 
+  let shortIvShiftPct = 0;
+  let longIvShiftPct = 0;
   let hoverX = null;
 
   function normCDF(x) {
@@ -200,9 +227,10 @@
     if (T <= 0.00001) {
       return type === 'CALL' ? Math.max(0, S - K) : Math.max(0, K - S);
     }
+    const safeSigma = Math.max(0.01, sigma);
     const sqrtT = Math.sqrt(T);
-    const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
-    const d2 = d1 - sigma * sqrtT;
+    const d1 = (Math.log(S / K) + (r + 0.5 * safeSigma * safeSigma) * T) / (safeSigma * sqrtT);
+    const d2 = d1 - safeSigma * sqrtT;
     if (type === 'CALL') {
       return S * normCDF(d1) - K * Math.exp(-r * T) * normCDF(d2);
     } else {
@@ -212,7 +240,7 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('luca_option_visualizer_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.legs) && parsed.legs.length > 0) {
@@ -236,6 +264,26 @@
     state.rate = parseFloat(document.getElementById('rate').value) || 0;
     state.rangePct = parseFloat(document.getElementById('rangePct').value) || 15;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function updateIvShifts() {
+    shortIvShiftPct = parseFloat(document.getElementById('shortIvSlider').value) || 0;
+    longIvShiftPct = parseFloat(document.getElementById('longIvSlider').value) || 0;
+    document.getElementById('shortIvVal').textContent = (shortIvShiftPct > 0 ? '+' : '') + shortIvShiftPct + '%';
+    document.getElementById('longIvVal').textContent = (longIvShiftPct > 0 ? '+' : '') + longIvShiftPct + '%';
+    render();
+  }
+
+  function applyIvCrushPreset() {
+    document.getElementById('shortIvSlider').value = -40;
+    document.getElementById('longIvSlider').value = -15;
+    updateIvShifts();
+  }
+
+  function resetIvShifts() {
+    document.getElementById('shortIvSlider').value = 0;
+    document.getElementById('longIvSlider').value = 0;
+    updateIvShifts();
   }
 
   function renderLegsTable() {
@@ -303,7 +351,14 @@
     const S = state.spot;
     const step = S >= 500 ? 10 : (S >= 100 ? 5 : 1);
     const atm = Math.round(S / step) * step;
-    if (name === 'zebra') {
+    if (name === 'victory') {
+      state.legs = [
+        { side: 'SELL', type: 'CALL', qty: 1, strike: atm + step, premium: +(step * 1.1).toFixed(2), dte: 2, iv: 75 },
+        { side: 'SELL', type: 'PUT', qty: 1, strike: atm - step, premium: +(step * 1.0).toFixed(2), dte: 2, iv: 78 },
+        { side: 'BUY', type: 'CALL', qty: 2, strike: atm + 2 * step, premium: +(step * 1.3).toFixed(2), dte: 21, iv: 45 },
+        { side: 'BUY', type: 'PUT', qty: 2, strike: atm - 2 * step, premium: +(step * 1.2).toFixed(2), dte: 21, iv: 47 }
+      ];
+    } else if (name === 'zebra') {
       state.legs = [
         { side: 'BUY', type: 'CALL', qty: 2, strike: atm - 4 * step, premium: +(step * 6.5).toFixed(2), dte: 60, iv: 22 },
         { side: 'SELL', type: 'CALL', qty: 1, strike: atm, premium: +(step * 3.8).toFixed(2), dte: 60, iv: 22 }
@@ -336,276 +391,26 @@
         { side: 'BUY', type: 'CALL', qty: 1, strike: atm + step, premium: +(step * 3.1).toFixed(2), dte: 60, iv: 22 }
       ];
     }
+    resetIvShifts();
     saveState();
     renderLegsTable();
     render();
   }
 
-  function pnlAtPrice(price, daysElapsed) {
+  function effectiveIv(leg, minDte) {
+    const isShortExp = leg.dte <= minDte;
+    const shift = isShortExp ? shortIvShiftPct : longIvShiftPct;
+    return Math.max(1, leg.iv * (1 + shift / 100));
+  }
+
+  function pnlAtPrice(price, daysElapsed, minDte) {
     const r = state.rate / 100;
     let totalPts = 0;
     for (const leg of state.legs) {
       const sign = leg.side === 'BUY' ? 1 : -1;
       const remDays = Math.max(0, leg.dte - daysElapsed);
-      const val = bsPrice(price, leg.strike, remDays / 365, r, leg.iv / 100, leg.type);
+      const sigma = effectiveIv(leg, minDte) / 100;
+      const val = bsPrice(price, leg.strike, remDays / 365, r, sigma, leg.type);
       totalPts += sign * leg.qty * (val - leg.premium);
     }
-    return totalPts * state.mult;
-  }
-
-  function render() {
-    const S = state.spot;
-    const minDte = state.legs.length ? Math.min(...state.legs.map(l => l.dte)) : 30;
-    const daysElapsed = parseInt(document.getElementById('daysSlider').value) || 0;
-    document.getElementById('daysElapsedVal').textContent = daysElapsed;
-    document.getElementById('daysLeftVal').textContent = Math.max(0, minDte - daysElapsed);
-
-    // Calcolo costo netto iniziale
-    let netCostPts = 0;
-    for (const leg of state.legs) {
-      const sign = leg.side === 'BUY' ? 1 : -1;
-      netCostPts += sign * leg.qty * leg.premium;
-    }
-    const netCostUsd = netCostPts * state.mult;
-
-    // Griglia prezzi per metriche e grafico
-    const pct = state.rangePct / 100;
-    const minP = Math.max(0.01, S * (1 - pct));
-    const maxP = S * (1 + pct);
-    const steps = 240;
-    const ptsExp = [];
-    const ptsNow = [];
-    let maxProfit = -Infinity;
-    let maxLoss = Infinity;
-    const breakevens = [];
-
-    for (let i = 0; i <= steps; i++) {
-      const p = minP + (maxP - minP) * (i / steps);
-      const yExp = pnlAtPrice(p, minDte);
-      const yNow = pnlAtPrice(p, daysElapsed);
-      ptsExp.push({ p, y: yExp });
-      ptsNow.push({ p, y: yNow });
-      if (yExp > maxProfit) maxProfit = yExp;
-      if (yExp < maxLoss) maxLoss = yExp;
-      if (i > 0) {
-        const prev = ptsExp[i - 1];
-        if ((prev.y < 0 && yExp >= 0) || (prev.y > 0 && yExp <= 0)) {
-          const ratio = Math.abs(prev.y) / (Math.abs(prev.y) + Math.abs(yExp));
-          breakevens.push((prev.p + ratio * (p - prev.p)).toFixed(2));
-        }
-      }
-    }
-
-    // Controllo payoff illimitato agli estremi
-    const slopeTop = ptsExp[steps].y - ptsExp[steps - 1].y;
-    const slopeBot = ptsExp[0].y - ptsExp[1].y;
-    const maxProfitStr = slopeTop > 0.5 || slopeBot > 0.5 ? 'Illimitato' : `$${maxProfit.toLocaleString('it-IT', { maximumFractionDigits: 0 })}`;
-    const maxLossStr = slopeTop < -0.5 || slopeBot < -0.5 ? 'Illimitato' : `$${maxLoss.toLocaleString('it-IT', { maximumFractionDigits: 0 })}`;
-    const costLabel = netCostUsd >= 0 ? 'Debito Netto' : 'Credito Netto';
-    const costColor = netCostUsd >= 0 ? 'neu' : 'pos';
-
-    document.getElementById('metricsBox').innerHTML = `
-      <div class="metric-box">
-        <div class="metric-label">${costLabel}</div>
-        <div class="metric-val ${costColor}">$${Math.abs(netCostUsd).toLocaleString('it-IT', { maximumFractionDigits: 0 })} (${Math.abs(netCostPts).toFixed(2)} pt)</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Profitto Max (nel range)</div>
-        <div class="metric-val pos">${maxProfitStr}</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Perdita Max (nel range)</div>
-        <div class="metric-val neg">${maxLossStr}</div>
-      </div>
-      <div class="metric-box">
-        <div class="metric-label">Breakeven a Scadenza</div>
-        <div class="metric-val">${breakevens.length ? breakevens.join(' / ') : 'Nessuno nel range'}</div>
-      </div>
-    `;
-
-    drawChart(ptsExp, ptsNow, minP, maxP);
-  }
-
-  function drawChart(ptsExp, ptsNow, minP, maxP) {
-    const canvas = document.getElementById('payoffCanvas');
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-
-    const W = rect.width;
-    const H = rect.height;
-    const padL = 62, padR = 16, padT = 18, padB = 30;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-
-    const allY = [...ptsExp.map(d => d.y), ...ptsNow.map(d => d.y), 0];
-    let minY = Math.min(...allY);
-    let maxY = Math.max(...allY);
-    const spanY = Math.max(100, maxY - minY);
-    minY -= spanY * 0.1;
-    maxY += spanY * 0.1;
-
-    const xToPx = p => padL + ((p - minP) / (maxP - minP)) * plotW;
-    const yToPx = y => padT + ((maxY - y) / (maxY - minY)) * plotH;
-
-    ctx.clearRect(0, 0, W, H);
-
-    // Griglia Y
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 1;
-    ctx.font = '11px sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    const yTicks = 5;
-    for (let i = 0; i <= yTicks; i++) {
-      const val = minY + (maxY - minY) * (i / yTicks);
-      const py = yToPx(val);
-      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
-      ctx.fillText('$' + Math.round(val).toLocaleString('it-IT'), 6, py + 4);
-    }
-
-    // Griglia X
-    const xTicks = 5;
-    for (let i = 0; i <= xTicks; i++) {
-      const p = minP + (maxP - minP) * (i / xTicks);
-      const px = xToPx(p);
-      ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, H - padB); ctx.stroke();
-      ctx.fillText(p.toFixed(1), px - 16, H - 10);
-    }
-
-    // Linea Zero P&L
-    const zeroY = yToPx(0);
-    ctx.strokeStyle = '#64748b';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(W - padR, zeroY); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Linea Spot Attuale
-    const spotX = xToPx(state.spot);
-    if (spotX >= padL && spotX <= W - padR) {
-      ctx.strokeStyle = '#f59e0b';
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(spotX, padT); ctx.lineTo(spotX, H - padB); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    // Curva Scadenza (Verde)
-    ctx.strokeStyle = '#22c55e';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ptsExp.forEach((pt, i) => {
-      const px = xToPx(pt.p), py = yToPx(pt.y);
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
-
-    // Curva Teorica T+N (Azzurra)
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ptsNow.forEach((pt, i) => {
-      const px = xToPx(pt.p), py = yToPx(pt.y);
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
-
-    // Crosshair interattivo
-    if (hoverX !== null && hoverX >= padL && hoverX <= W - padR) {
-      const pHover = minP + ((hoverX - padL) / plotW) * (maxP - minP);
-      const minDte = Math.min(...state.legs.map(l => l.dte));
-      const daysElapsed = parseInt(document.getElementById('daysSlider').value) || 0;
-      const yExpH = pnlAtPrice(pHover, minDte);
-      const yNowH = pnlAtPrice(pHover, daysElapsed);
-
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(hoverX, padT); ctx.lineTo(hoverX, H - padB); ctx.stroke();
-
-      document.getElementById('hoverInfo').innerHTML =
-        `${state.ticker}: <b>${pHover.toFixed(2)}</b> | Scad: <b style="color:${yExpH>=0?'#22c55e':'#ef4444'}">$${Math.round(yExpH)}</b> | T+${daysElapsed}: <b style="color:#38bdf8">$${Math.round(yNowH)}</b>`;
-    }
-  }
-
-  // Gestione touch e mouse sul grafico
-  const canvasEl = document.getElementById('payoffCanvas');
-  function handlePointer(e) {
-    const rect = canvasEl.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    hoverX = clientX - rect.left;
-    render();
-  }
-  canvasEl.addEventListener('mousemove', handlePointer);
-  canvasEl.addEventListener('touchmove', (e) => { e.preventDefault(); handlePointer(e); }, { passive: false });
-  canvasEl.addEventListener('touchstart', handlePointer);
-  canvasEl.addEventListener('mouseleave', () => { hoverX = null; render(); });
-
-  // Salvataggio strategie con nome in localStorage
-  function getSavedStrats() {
-    try { return JSON.parse(localStorage.getItem(SAVED_STRATS_KEY)) || []; } catch (e) { return []; }
-  }
-  function saveNamedStrategy() {
-    const defaultName = `${state.ticker} (${state.legs.length} gambe)`;
-    const name = prompt('Nome da assegnare a questa strategia:', defaultName);
-    if (!name) return;
-    const list = getSavedStrats();
-    list.push({ name, data: JSON.parse(JSON.stringify(state)) });
-    localStorage.setItem(SAVED_STRATS_KEY, JSON.stringify(list));
-    renderSavedChips();
-  }
-  function loadNamedStrategy(idx) {
-    const list = getSavedStrats();
-    if (!list[idx]) return;
-    state = JSON.parse(JSON.stringify(list[idx].data));
-    saveState();
-    loadState();
-    render();
-  }
-  function deleteNamedStrategy(idx) {
-    const list = getSavedStrats();
-    list.splice(idx, 1);
-    localStorage.setItem(SAVED_STRATS_KEY, JSON.stringify(list));
-    renderSavedChips();
-  }
-  function renderSavedChips() {
-    const list = getSavedStrats();
-    const box = document.getElementById('savedContainer');
-    if (!list.length) { box.innerHTML = ''; return; }
-    box.innerHTML = list.map((s, i) =>
-      `<div class="saved-chip"><span onclick="loadNamedStrategy(${i})">${s.name}</span><b onclick="deleteNamedStrategy(${i})">✕</b></div>`
-    ).join('');
-  }
-
-  function exportJSON() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${state.ticker}_strategy.json`;
-    a.click();
-  }
-
-  function importJSON(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const parsed = JSON.parse(ev.target.result);
-        if (parsed && Array.isArray(parsed.legs)) {
-          state = parsed;
-          saveState();
-          loadState();
-          render();
-        }
-      } catch (err) { alert('File JSON non valido'); }
-    };
-    reader.readAsText(file);
-  }
-
-  window.addEventListener('resize', render);
-  loadState();
-  render();
-</script>
-</body>
-</html>
+    return totalPts * state.m
